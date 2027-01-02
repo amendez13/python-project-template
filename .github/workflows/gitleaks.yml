@@ -21,8 +21,7 @@ env:
 jobs:
   gitleaks:
     name: Secret Scanning
-    # TEMPLATE_VAR:CI_RUNNER_LABELS
-    runs-on: [self-hosted, fargate]
+    runs-on: ${{ vars.CI_RUNS_ON != '' && fromJSON(vars.CI_RUNS_ON) || 'ubuntu-latest' }}
     steps:
       - name: Checkout code
         uses: actions/checkout@v7
