@@ -10,17 +10,6 @@ on:
       - "{{MAIN_BRANCH}}"
       - "{{DEV_BRANCH}}"
   workflow_dispatch:
-    inputs:
-      runner_target:
-        description: Runner target for this manual CI run
-        required: false
-        default: "{{CI_RUNNER}}"
-        type: choice
-        options:
-          - fargate
-          - github_hosted
-          - self_hosted_linux
-          - self_hosted_linux_arm64
 
 concurrency:
   group: ci-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
@@ -32,65 +21,23 @@ permissions:
   packages: read
   pull-requests: read
 
-env:
-  DEFAULT_RUNNER: "{{CI_RUNNER}}"
-
 jobs:
-  resolve-runner:
-    name: Resolve Runner Target
-    # TEMPLATE_VAR:CI_RUNNER_LABELS
-    runs-on: [self-hosted, fargate]
+  classify:
+    name: Classify CI Changes
+    runs-on: ${{ vars.CI_RUNS_ON != '' && fromJSON(vars.CI_RUNS_ON) || 'ubuntu-latest' }}
     outputs:
-      runner: ${{ steps.pick.outputs.runner }}
-      target: ${{ steps.pick.outputs.target }}
       skip_full_ci: ${{ steps.classify.outputs.skip_full_ci }}
       skip_reason: ${{ steps.classify.outputs.skip_reason }}
     steps:
-      - id: pick
-        name: Select runs-on target
-        run: |
-          TARGET_INPUT="${{ github.event.inputs.runner_target }}"
-          if [ -n "$TARGET_INPUT" ]; then
-            TARGET="$TARGET_INPUT"
-          else
-            TARGET="${DEFAULT_RUNNER}"
-          fi
-
-          case "$TARGET" in
-            fargate)
-              echo 'runner=["self-hosted","fargate"]' >> "$GITHUB_OUTPUT"
-              echo 'target=fargate' >> "$GITHUB_OUTPUT"
-              ;;
-            github_hosted)
-              echo 'runner=["ubuntu-latest"]' >> "$GITHUB_OUTPUT"
-              echo 'target=github_hosted' >> "$GITHUB_OUTPUT"
-              ;;
-            self_hosted_linux)
-              echo 'runner=["self-hosted","linux"]' >> "$GITHUB_OUTPUT"
-              echo 'target=self_hosted_linux' >> "$GITHUB_OUTPUT"
-              ;;
-            self_hosted_linux_arm64)
-              echo 'runner=["self-hosted","linux","arm64"]' >> "$GITHUB_OUTPUT"
-              echo 'target=self_hosted_linux_arm64' >> "$GITHUB_OUTPUT"
-              ;;
-            *)
-              echo "::warning::Unknown runner target '$TARGET'. Falling back to fargate."
-              echo 'runner=["self-hosted","fargate"]' >> "$GITHUB_OUTPUT"
-              echo 'target=fargate' >> "$GITHUB_OUTPUT"
-              ;;
-          esac
-
-          echo "Resolved runner target: $TARGET"
-
       - id: classify
         name: Classify CI execution mode
         env:
           GH_TOKEN: ${{ github.token }}
+          MERGE_COMMIT_MESSAGE: ${{ github.event.head_commit.message }}
         run: |
           SKIP_FULL_CI=false
           SKIP_REASON=""
           DOCS_ONLY=false
-          MERGE_COMMIT_MESSAGE="${{ github.event.head_commit.message }}"
           ZERO_SHA="0000000000000000000000000000000000000000"
           DOCS_ONLY_PATTERN='^(docs/|notes/|README\.md$|AGENTS\.md$|CLAUDE\.md$)'
 
@@ -230,9 +177,9 @@ jobs:
 
   lint:
     name: Lint and Code Quality
-    needs: [resolve-runner]
-    if: needs.resolve-runner.outputs.skip_full_ci != 'true'
-    runs-on: ${{ fromJSON(needs.resolve-runner.outputs.runner) }}
+    needs: [classify]
+    if: needs.classify.outputs.skip_full_ci != 'true'
+    runs-on: ${{ vars.CI_RUNS_ON != '' && fromJSON(vars.CI_RUNS_ON) || 'ubuntu-latest' }}
     defaults:
       run:
         working-directory: repo
@@ -315,9 +262,9 @@ jobs:
 
   test:
     name: Test Python ${{ matrix.python-version }}
-    needs: [resolve-runner]
-    if: needs.resolve-runner.outputs.skip_full_ci != 'true'
-    runs-on: ${{ fromJSON(needs.resolve-runner.outputs.runner) }}
+    needs: [classify]
+    if: needs.classify.outputs.skip_full_ci != 'true'
+    runs-on: ${{ vars.CI_RUNS_ON != '' && fromJSON(vars.CI_RUNS_ON) || 'ubuntu-latest' }}
     defaults:
       run:
         working-directory: repo
@@ -381,9 +328,9 @@ jobs:
 
   security:
     name: Security Checks
-    needs: [resolve-runner]
-    if: needs.resolve-runner.outputs.skip_full_ci != 'true'
-    runs-on: ${{ fromJSON(needs.resolve-runner.outputs.runner) }}
+    needs: [classify]
+    if: needs.classify.outputs.skip_full_ci != 'true'
+    runs-on: ${{ vars.CI_RUNS_ON != '' && fromJSON(vars.CI_RUNS_ON) || 'ubuntu-latest' }}
     defaults:
       run:
         working-directory: repo
@@ -431,9 +378,9 @@ jobs:
 
   build-status:
     name: CI Status Check
-    needs: [resolve-runner, lint, test, security]
+    needs: [classify, lint, test, security]
     if: always()
-    runs-on: ${{ fromJSON(needs.resolve-runner.outputs.runner) }}
+    runs-on: ${{ vars.CI_RUNS_ON != '' && fromJSON(vars.CI_RUNS_ON) || 'ubuntu-latest' }}
     defaults:
       run:
         working-directory: repo
@@ -448,13 +395,13 @@ jobs:
 
       - name: Check build status
         run: |
-          if [ "${{ needs.resolve-runner.outputs.skip_full_ci }}" = "true" ]; then
-            echo "CI intentionally skipped: ${{ needs.resolve-runner.outputs.skip_reason }}"
+          if [ "${{ needs.classify.outputs.skip_full_ci }}" = "true" ]; then
+            echo "CI intentionally skipped: ${{ needs.classify.outputs.skip_reason }}"
             exit 0
           fi
 
-          if [ "${{ needs.resolve-runner.result }}" != "success" ]; then
-            echo "Runner resolution failed"
+          if [ "${{ needs.classify.result }}" != "success" ]; then
+            echo "CI change classification failed"
             exit 1
           fi
           if [ "${{ needs.lint.result }}" != "success" ]; then

@@ -1,6 +1,6 @@
 # CI/CD Pipeline Documentation
 
-This document describes the Continuous Integration pipeline for {{PROJECT_NAME}}, including ephemeral Fargate runners, runner resolution, the companion secret-scanning workflow, and local validation.
+This document describes the Continuous Integration pipeline for {{PROJECT_NAME}}, including runner configuration, the companion secret-scanning workflow, and local validation.
 
 ## Overview
 
@@ -11,26 +11,19 @@ dependency updates before the template placeholders have been rendered. Its job
 is restricted to `amendez13/python-project-template`; generated projects use the
 configured application workflow described below.
 
-The CI workflow runs on pushes and pull requests targeting `{{MAIN_BRANCH}}` and `{{DEV_BRANCH}}`. New projects default to ephemeral ECS Fargate runners and install their Python toolchain directly in each job. GitHub-hosted and persistent self-hosted runners remain manual fallbacks.
+The CI workflow runs on pushes and pull requests targeting `{{MAIN_BRANCH}}` and `{{DEV_BRANCH}}`. New projects default to GitHub-hosted Ubuntu and install their Python toolchain directly in each job.
 
 ## CI Jobs (`.github/workflows/ci.yml`)
 
-### Runner Resolution
+### Runner Configuration
 
-- `resolve-runner` decides which runner labels downstream jobs should use.
-- The resolver itself runs on the bootstrap labels selected during template setup, so a configured GitHub-hosted or persistent self-hosted fallback does not depend on Fargate.
-- The default target comes from `{{CI_RUNNER}}`.
-- Manual `workflow_dispatch` runs can override the target with:
-  - `fargate`
-  - `github_hosted`
-  - `self_hosted_linux`
-  - `self_hosted_linux_arm64`
-- Downstream jobs use `runs-on: ${{ fromJSON(needs.resolve-runner.outputs.runner) }}`.
-- `fargate` resolves to `[self-hosted, fargate]`; one ephemeral runner task claims one queued job and exits.
+CI and Secret Scanning select the runner directly from the repository Actions
+variable `CI_RUNS_ON`. An unset or empty variable uses `ubuntu-latest`.
+See [CI Runner Operations](CI_RUNNER.md) for variable format and validation.
 
 ### Smart Skip Logic
 
-`resolve-runner` classifies whether the expensive jobs should be skipped before checking out the repository:
+`classify` determines whether the expensive jobs should be skipped before checking out the repository:
 
 - docs-only changes matching `docs/**`, `notes/**`, `README.md`, `AGENTS.md`, or `CLAUDE.md`
 - push-to-`{{MAIN_BRANCH}}` commits that GitHub already associates with a merged pull request
@@ -38,7 +31,7 @@ The CI workflow runs on pushes and pull requests targeting `{{MAIN_BRANCH}}` and
 
 The aggregate `CI Status Check` job still runs and reports the skip reason, so the skip path is explicit rather than a silent green pass.
 
-### Fargate-Native Execution Model
+### Native Execution Model
 
 Main CI jobs execute directly on the resolved runner:
 
@@ -47,7 +40,7 @@ Main CI jobs execute directly on the resolved runner:
 - `actions/setup-python` selects the requested Python version
 - dependencies and pinned security tools are installed per job
 
-Fargate runners do not provide nested Docker job containers, so the main workflow must not use a top-level `container:` block. The shared CI image under `infra/ci/` remains available for local checks and non-Fargate runners; its image-publish workflow stays GitHub-hosted because the Fargate runner cannot run Docker-in-Docker builds.
+The optional CI image under `infra/ci/` is available for local checks. The image publication workflow uses GitHub-hosted Ubuntu.
 
 ### Failure Short-Circuiting
 
@@ -57,9 +50,9 @@ Fargate runners do not provide nested Docker job containers, so the main workflo
 
 ## Job Summary
 
-### 1. Resolve Runner Target
+### 1. Classify CI Changes
 
-Purpose: choose the runner labels and skip mode.
+Purpose: determine whether the full CI jobs should run.
 
 ### 2. Lint and Code Quality
 
@@ -86,7 +79,7 @@ The template also includes a dedicated `Secret Scanning` workflow for repository
 
 - triggers on `push`, `pull_request`, and `workflow_dispatch`
 - checks out the full git history with `fetch-depth: 0`
-- runs on the runner selected during template setup (`[self-hosted, fargate]` by default)
+- uses the same `CI_RUNS_ON` variable and `ubuntu-latest` default as CI
 - installs a pinned `gitleaks` release and verifies its checksum
 - executes the workspace binary directly without `sudo`
 - generates a redacted SARIF report
@@ -153,10 +146,10 @@ gitleaks git . --no-banner --redact=100
 
 ```mermaid
 flowchart LR
-    A["push / pull_request / workflow_dispatch"] --> B["resolve-runner"]
+    A["push / pull_request / workflow_dispatch"] --> B["Classify CI Changes"]
     B --> B1{"merged PR push or docs-only diff?"}
     B1 -- Yes --> H["CI Status Check"]
-    B1 -- No --> C["native jobs on ephemeral Fargate runners"]
+    B1 -- No --> C["native jobs on the configured runner"]
     C --> D["Test Python 3.12 + coverage"]
     C --> E["Lint / config validation / security"]
     D --> G["coverage.xml + htmlcov + Codecov"]
@@ -176,7 +169,7 @@ flowchart LR
 |------|---------|
 | `.github/workflows/ci.yml` | Main CI workflow |
 | `.github/workflows/ci-image.yml` | Optional CI image build/publish workflow |
-| `.github/workflows/gitleaks.yml` | Fargate repository secret-scanning workflow |
+| `.github/workflows/gitleaks.yml` | Repository secret-scanning workflow |
 | `infra/ci/Dockerfile` | Shared CI image definition |
 | `infra/ci/docker-compose.ci.yml` | Local container shell matching CI |
 | `infra/ci/build-and-push.sh` | Manual multi-arch build/push helper |

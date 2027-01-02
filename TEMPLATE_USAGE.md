@@ -49,7 +49,6 @@ If you prefer to configure manually:
 | `{{TEST_DIR}}` | Test directory name | `tests` |
 | `{{MAIN_BRANCH}}` | Main branch name | `main` |
 | `{{DEV_BRANCH}}` | Development branch name | `develop` |
-| `{{CI_RUNNER}}` | Default CI runner target | `fargate` |
 
 `{{MAX_LINE_LENGTH}}` defaults to `127` because it aligns with the template's Black-based formatting and reduces unnecessary wrapping noise in pull requests on modern editor widths.
 
@@ -149,7 +148,7 @@ python-project-template/
 
 ### CI/CD Pipeline (`.github/workflows/ci.yml`)
 
-- **Resolve-runner job**: Selects Fargate, GitHub-hosted, or persistent self-hosted labels and skip mode
+- **Classify CI Changes job**: Determines whether full CI jobs should run
 - **Lint job**: Black, isort, flake8, and mypy on the resolved native runner
 - **Test job**: pytest on Python 3.12 with the coverage threshold and HTML reports
 - **Security job**: bandit and pip-audit scanning
@@ -165,10 +164,9 @@ python-project-template/
 
 ### Runner Support
 
-- **resolve-runner** starts on the labels selected during setup, and its output drives downstream `runs-on: ${{ fromJSON(...) }}` values
-- **CI_RUNNER** template variable sets the default runner target; it defaults to ephemeral Fargate
-- **infra/home-worker/ci_runner_setup.yml** provides a Linux runner bootstrap skeleton
-- **docs/CI_RUNNER.md** explains Fargate activation plus GitHub-hosted and persistent self-hosted fallbacks
+- CI and Secret Scanning default to GitHub-hosted `ubuntu-latest`.
+- Private repositories can configure an approved runner through the `CI_RUNS_ON` Actions repository variable.
+- See [CI Runner Operations](docs/CI_RUNNER.md) for the variable format and setup.
 
 ### Release Workflow Skeleton
 
@@ -280,7 +278,7 @@ Then customize `.mcp.json` for your own servers and credentials. The real `.mcp.
 
 ### Optional CI Image
 
-Fargate CI installs tools directly and does not require the shared CI image. Publish it only when you want the optional local or persistent self-hosted container environment:
+CI installs tools directly. Publish the optional image for local or persistent self-hosted container use:
 
 ```bash
 ./infra/ci/build-and-push.sh
@@ -311,7 +309,7 @@ After running `setup_template.py`:
 3. **Configure GitHub** (if using Claude workflows):
    - Add `CLAUDE_CODE_OAUTH_TOKEN` secret to repository
    - Enable GitHub Actions
-   - Authorize the repository on the shared Fargate runner App, or select `github_hosted` during setup
+   - Use the default GitHub-hosted runner, or configure an approved private runner through `CI_RUNS_ON`
    - Review `docs/SECURITY_BASELINE.md` and enable GitHub secret scanning, push protection, and CodeQL where available
 
 4. **Start developing**:
@@ -358,13 +356,6 @@ The template includes both `config/config.example.yaml` and `.env.example`.
 - Use `notes/README.md` as the style guide and starter template.
 - If you want the optional secondary summary-log workflow, copy `notes/.notes-config.yaml.example` to `notes/.notes-config.yaml` and update the paths.
 - If you use shared AI-skill deployment, treat `ai-skills/{{PROJECT_NAME}}-session-notes/` as the canonical source.
-
-### CI Runner Target
-
-- `{{CI_RUNNER}}` controls the default runner target used by `.github/workflows/ci.yml`.
-- Supported values are `fargate`, `github_hosted`, `self_hosted_linux`, and `self_hosted_linux_arm64`.
-- Before using `fargate`, authorize the generated repository on the shared runner GitHub App as described in `docs/CI_RUNNER.md`.
-- Keep the workflow, `docs/CI_RUNNER.md`, and any self-hosted runner bootstrap playbooks aligned if you change the labels or targets.
 
 ## Troubleshooting
 

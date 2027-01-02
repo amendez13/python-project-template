@@ -67,21 +67,10 @@ TEMPLATE_VARS: Dict[str, Dict[str, str]] = {
         "default": "develop",
         "description": "Development branch name",
     },
-    "CI_RUNNER": {
-        "default": "fargate",
-        "description": "Default CI runner target (fargate, github_hosted, self_hosted_linux, self_hosted_linux_arm64)",
-    },
     "YEAR": {
         "default": str(datetime.date.today().year),
         "description": "Copyright year (used in LICENSE)",
     },
-}
-
-CI_RUNNER_LABELS: Dict[str, str] = {
-    "fargate": "[self-hosted, fargate]",
-    "github_hosted": "ubuntu-latest",
-    "self_hosted_linux": "[self-hosted, linux]",
-    "self_hosted_linux_arm64": "[self-hosted, linux, arm64]",
 }
 
 # Directories to skip entirely when scanning for template files.
@@ -156,14 +145,7 @@ def collect_variables() -> Dict[str, str]:
         print(f"\n{var_info['description']}")
         values[var_name] = get_input(f"  {var_name}", var_info["default"])
 
-    values["CI_RUNNER_LABELS"] = resolve_ci_runner_labels(values["CI_RUNNER"])
-
     return values
-
-
-def resolve_ci_runner_labels(target: str) -> str:
-    """Return the workflow ``runs-on`` value for a configured CI target."""
-    return CI_RUNNER_LABELS.get(target, CI_RUNNER_LABELS["fargate"])
 
 
 def replace_in_file(file_path: Path, replacements: Dict[str, str]) -> bool:
