@@ -127,7 +127,7 @@ GitHub Actions runs the following checks on every push and PR:
 4. **Security**: bandit and pip-audit
 5. **Secret scanning**: gitleaks against repository history with redacted reporting
 
-The generated workflow defaults to ephemeral ECS Fargate runners. Select `github_hosted` during template setup when the target account is not connected to the shared Fargate runner App.
+Generated workflows use GitHub-hosted Ubuntu by default. See [CI Runner Operations](docs/CI_RUNNER.md) for private repository runner configuration.
 
 See [docs/CI.md](docs/CI.md) for details.
 

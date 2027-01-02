@@ -50,7 +50,7 @@ Branch protection rules help maintain code quality by requiring specific checks 
 All CI checks must pass before merging:
 
 **Strict Status Checks:**
-- `Resolve Runner Target` - Runner selection and CI skip classification
+- `Classify CI Changes` - Determines whether full CI jobs should run
 - `Lint and Code Quality` - Code formatting, linting, and type checking
 - `Test Python 3.12` - Tests on Python 3.12
 - `Security Checks` - bandit and pip-audit gate
@@ -116,7 +116,7 @@ The configuration file is located at `scripts/github/branch-protection-config.js
 - [x] Require status checks to pass before merging
   - [x] Require branches to be up to date before merging
   - Add these status checks:
-    - `Resolve Runner Target`
+    - `Classify CI Changes`
     - `Lint and Code Quality`
     - `Test Python 3.12`
     - `Security Checks`
@@ -138,17 +138,10 @@ After applying branch protection, verify it's working correctly:
 # Check if branch protection is enabled (replace <owner>/<repo> with your repository)
 gh api /repos/<owner>/<repo>/branches/main/protection --jq '.required_status_checks.contexts'
 
-# Expected output:
+# Expected output when using the bundled configuration:
 # [
-#   "Resolve Runner Target",
 #   "Lint and Code Quality",
-#   "Coverage Check",
-#   "Test Python 3.10",
-#   "Test Python 3.11",
 #   "Test Python 3.12",
-#   "Security Checks",
-#   "Secret Scanning",
-#   "Validate Configuration",
 #   "CI Status Check"
 # ]
 ```

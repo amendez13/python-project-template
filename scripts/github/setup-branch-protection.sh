@@ -63,15 +63,15 @@ fi
 echo -e "${YELLOW}This will configure the following branch protection rules:${NC}"
 echo ""
 echo "✓ Require status checks to pass:"
-echo "  - Resolve Runner Target"
-echo "  - Lint and Code Quality"
-echo "  - Coverage Check"
-echo "  - Test Python 3.10"
-echo "  - Test Python 3.11"
-echo "  - Test Python 3.12"
-echo "  - Security Checks"
-echo "  - Validate Configuration"
-echo "  - CI Status Check"
+python3 - "$CONFIG_FILE" <<'PYTHON'
+import json
+import sys
+
+with open(sys.argv[1], encoding="utf-8") as config_file:
+    checks = json.load(config_file)["required_status_checks"]["contexts"]
+for check in checks:
+    print(f"  - {check}")
+PYTHON
 echo "✓ Require branches to be up to date before merging"
 echo "✓ Require linear history (no merge commits)"
 echo "✓ Require conversation resolution before merging"
